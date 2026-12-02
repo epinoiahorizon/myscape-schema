@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MyScape — scape architecture</title>
+<meta name="description" content="MyScape, a platform of scapes. The scape is the unit of composition: three layers stacked, organised around a core.">
+<style>
+  :root { --paper:#0d1117; --graphite:#9aa4b2; --graphite-2:#616b78; --line:rgba(154,164,178,.20);
+          --char:#e9eff6; --core:#e07a4a; --primitive:#4ea8a0; --axiom:#b58bd6; --scape:#71a9f7; --highlight:#f2c14e; }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body {
+    background:var(--paper); color:var(--char);
+    font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+    line-height:1.62; min-height:100vh;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(113,169,247,.10), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(154,164,178,.028) 0 1px, transparent 1px 34px),
+      repeating-linear-gradient(90deg, rgba(154,164,178,.028) 0 1px, transparent 1px 34px);
+  }
+  .wrap { max-width:1180px; margin:0 auto; padding:0 24px; }
+
+  header { display:flex; align-items:center; justify-content:space-between;
+           padding:20px 0; border-bottom:1px solid var(--line); flex-wrap:wrap; gap:14px; }
+  .mark { display:flex; align-items:center; gap:11px; }
+  .mark-text { display:flex; flex-direction:column; line-height:1.15; }
+  .mark-text b { font-size:15.5px; letter-spacing:-.01em; font-weight:650; }
+  .mark-text span { font-size:10.5px; letter-spacing:.13em; text-transform:uppercase; color:var(--graphite-2); }
+  nav { display:flex; gap:22px; flex-wrap:wrap; }
+  nav a { color:var(--graphite); text-decoration:none; font-size:13.5px; padding:5px 0;
+          border-bottom:1px solid transparent; transition:color .18s ease, border-color .18s ease; }
+  nav a:hover { color:var(--char); border-bottom-color:var(--scape); }
+  nav a:focus-visible { outline:2px solid var(--highlight); outline-offset:3px; border-radius:2px; }
+
+  .hero { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.12fr); gap:44px;
+          align-items:center; padding:56px 0 48px; }
+  @media (max-width:980px){ .hero { grid-template-columns:minmax(0,1fr); gap:34px; padding:38px 0 30px; } }
+  .eyebrow { font-family:ui-monospace,'Cascadia Code',Consolas,monospace; font-size:11px;
+             letter-spacing:.2em; text-transform:uppercase; color:var(--graphite-2);
+             margin-bottom:15px; display:flex; align-items:center; gap:9px; }
+  .eyebrow::before { content:''; width:22px; height:1px; background:var(--graphite-2); }
+  h1 { font-size:clamp(31px,4.2vw,50px); line-height:1.07; letter-spacing:-.028em; font-weight:680; margin-bottom:18px; }
+  h1 em { font-style:normal; color:var(--scape); }
+  .lede { font-size:16px; color:#b9c5d2; max-width:46ch; margin-bottom:22px; }
+  .verb { display:inline-block; font-family:ui-monospace,monospace; font-size:12.5px;
+          color:var(--highlight); border:1px solid rgba(242,193,78,.38);
+          border-radius:999px; padding:7px 15px; margin-bottom:24px; }
+  .cta-row { display:flex; gap:11px; flex-wrap:wrap; }
+  .btn { display:inline-flex; align-items:center; gap:8px; font-size:13.5px; font-weight:560;
+         text-decoration:none; padding:11px 19px; border-radius:8px; border:1px solid transparent;
+         transition:transform .16s ease, background .18s ease, border-color .18s ease; }
+  .btn-primary { background:var(--scape); color:#08182e; }
+  .btn-primary:hover { background:#8dbcff; transform:translateY(-1px); }
+  .btn-ghost { border-color:var(--line); color:var(--char); }
+  .btn-ghost:hover { border-color:var(--graphite); background:rgba(154,164,178,.07); }
+  .btn:focus-visible { outline:2px solid var(--highlight); outline-offset:3px; }
+
+  .diagram-card { min-width:0; position:relative; border:1px solid var(--line); border-radius:16px;
+                  background:linear-gradient(180deg, rgba(13,17,23,.9), rgba(13,17,23,.55));
+                  padding:14px 14px 8px; }
+  .diagram-scroll { overflow-x:auto; overflow-y:hidden; -webkit-overflow-scrolling:touch; }
+  #scene { display:block; width:100%; height:auto; }
+  /* On narrow screens the diagram keeps a legible size and pans inside its card
+     instead of shrinking label text below reading size. */
+  @media (max-width:700px){
+    #scene { min-width:560px; }
+    .diagram-scroll { scrollbar-width:thin; }
+  }
+  #scene [data-node] { cursor:pointer; }
+  #scene [data-node]:focus { outline:none; }
+  .hit { fill:transparent; stroke:transparent; }
+  .ring { transition:stroke-opacity .2s ease, stroke-width .2s ease; }
+  .lbl { font-family:ui-monospace,'Cascadia Code',Consolas,monospace; font-size:19px;
+         letter-spacing:.09em; fill:var(--char); }
+  .sub { font-family:ui-monospace,'Cascadia Code',Consolas,monospace; font-size:13.5px;
+         letter-spacing:.04em; fill:var(--graphite-2); }
+  .leader { stroke:var(--graphite-2); stroke-width:.9; fill:none; }
+  .seed { transition:opacity .25s ease; }
+  .node-active .ring { stroke-opacity:1; stroke-width:2.6; }
+  .node-active .lbl { fill:#fff; }
+  .node-dim .seed { opacity:.12; }
+  .node-dim .ring { stroke-opacity:.2; }
+  .node-dim .lbl { fill:var(--graphite-2); }
+
+  .legend { display:flex; gap:16px; flex-wrap:wrap; padding:6px 4px 12px; }
+  .legend span { display:flex; align-items:center; gap:7px; font-size:11.5px; color:var(--graphite); }
+  .legend i { width:9px; height:9px; border-radius:50%; display:block; flex:none; }
+
+  .panel { background:rgba(8,11,16,.95); border:1px solid var(--line); border-radius:11px;
+           padding:15px 17px; margin:0 2px 8px; }
+  .panel h3 { font-size:14px; margin-bottom:5px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .panel h3 i { width:9px; height:9px; border-radius:50%; flex:none; }
+  .panel p { font-size:13px; color:#a3b3c4; margin:0; }
+  .badge { font-family:ui-monospace,monospace; font-size:9.5px; letter-spacing:.1em;
+           text-transform:uppercase; padding:2.5px 7px; border-radius:4px; font-weight:500; }
+  .badge-verified { color:#6ee7b7; background:rgba(110,231,183,.10); border:1px solid rgba(110,231,183,.30); }
+  .badge-interp { color:#f2c14e; background:rgba(242,193,78,.10); border:1px solid rgba(242,193,78,.30); }
+  .badge-open { color:#ff9d9d; background:rgba(255,157,157,.10); border:1px solid rgba(255,157,157,.30); }
+
+  section { padding:54px 0; border-top:1px solid var(--line); }
+  .sec-head { margin-bottom:30px; }
+  .sec-head h2 { font-size:clamp(21px,2.5vw,28px); letter-spacing:-.02em; font-weight:640; margin-bottom:9px; }
+  .sec-head p { color:var(--graphite); font-size:14.8px; max-width:64ch; }
+
+  .layers { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:15px; }
+  .layer { border:1px solid var(--line); border-radius:12px; padding:22px 20px;
+           background:rgba(13,17,23,.6); position:relative; overflow:hidden;
+           transition:border-color .2s ease, transform .2s ease; }
+  .layer:hover { border-color:var(--graphite-2); transform:translateY(-2px); }
+  .layer::before { content:''; position:absolute; top:0; left:0; right:0; height:2px; background:var(--accent); }
+  .layer h3 { font-size:15.5px; margin-bottom:7px; letter-spacing:-.01em; }
+  .layer p { font-size:13.4px; color:var(--graphite); }
+  .layer .kbd { font-family:ui-monospace,monospace; font-size:10px; letter-spacing:.11em;
+                text-transform:uppercase; color:var(--accent); display:block; margin-bottom:11px; }
+
+  .spec { display:grid; grid-template-columns:180px 1fr; gap:11px 24px;
+          border:1px solid var(--line); border-radius:12px; padding:24px 22px; background:rgba(13,17,23,.5); }
+  @media (max-width:640px){ .spec { grid-template-columns:1fr; gap:4px 0; } .spec dt{ margin-top:13px; } }
+  .spec dt { font-family:ui-monospace,monospace; font-size:10.5px; letter-spacing:.13em;
+             text-transform:uppercase; color:var(--graphite-2); }
+  .spec dd { font-size:13.8px; }
+
+  .chain { display:flex; flex-direction:column; }
+  .chain-item { display:flex; gap:16px; align-items:flex-start; padding:15px 0; border-bottom:1px dashed var(--line); }
+  .chain-item:last-child { border-bottom:0; }
+  .chain-n { font-family:ui-monospace,monospace; font-size:10.5px; color:var(--graphite-2);
+             border:1px solid var(--line); border-radius:5px; padding:3px 7px; flex:none; margin-top:3px; }
+  .chain-item b { font-size:14.5px; font-weight:590; display:block; }
+  .chain-item span { font-size:13px; color:var(--graphite); }
+
+  .open-list { display:flex; flex-direction:column; gap:11px; }
+  .open-item { display:flex; gap:13px; align-items:flex-start; border:1px dashed rgba(255,157,157,.28);
+               border-radius:10px; padding:14px 16px; background:rgba(255,157,157,.035); }
+  .open-item .q { font-family:ui-monospace,monospace; font-size:13px; color:#ff9d9d; flex:none; min-width:74px; }
+  .open-item p { font-size:13.2px; color:#a9b6c4; margin:0; }
+
+  footer { border-top:1px solid var(--line); padding:24px 0 40px; display:flex;
+           justify-content:space-between; gap:14px; flex-wrap:wrap; font-size:11.8px; color:var(--graphite-2); }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; animation:none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="mark">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+        <circle cx="15" cy="15" r="13" fill="none" stroke="#71a9f7" stroke-opacity=".45"/>
+        <ellipse cx="15" cy="15" rx="13" ry="4.4" fill="none" stroke="#9aa4b2" stroke-opacity=".32"/>
+        <circle cx="15" cy="15" r="3.4" fill="#e07a4a"/>
+      </svg>
+      <span class="mark-text"><b>MyScape</b><span>Epinoia Horizon</span></span>
+    </div>
+    <nav>
+      <a href="#scape">The scape</a>
+      <a href="#layers">Layers</a>
+      <a href="#spec">What it carries</a>
+      <a href="#open">Open readings</a>
+      <a href="#lineage">Who holds this</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <div class="eyebrow">A platform of scapes</div>
+      <h1>Every work lives in a <em>scape</em>.</h1>
+      <p class="lede">
+        MyScape is a social platform for creators, innovators, growers and healers.
+        Instead of filling a profile, you compose a <strong>myscape</strong> — a personal
+        three-dimensional space you arrange and live in — and the work happens inside it.
+      </p>
+      <span class="verb">compose your myscape</span>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#scape">Read the diagram</a>
+        <a class="btn btn-ghost" href="#open">What is still unresolved</a>
+      </div>
+    </div>
+
+    <div class="diagram-card">
+      <div class="diagram-scroll">
+      <svg id="scene" viewBox="-58 0 706 540" role="img" aria-labelledby="sceneTitle sceneDesc">
+        <title id="sceneTitle">MyScape composition diagram, redrawn from the pencil sketch</title>
+        <desc id="sceneDesc">
+          A large circle divided into four horizontal bands of oval seeds, resting on a rectangular
+          base. A central vertical axis runs through it. Labels ring the circle: PRIMITIF and AXIOME
+          on the left, OUR SCAPES and qrs on the right. A separate circle on the right holds the
+          harness. A bracketed line below is marked NON.
+        </desc>
+        <defs>
+          <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#e07a4a" stop-opacity=".9"/>
+            <stop offset="60%" stop-color="#e07a4a" stop-opacity=".28"/>
+            <stop offset="100%" stop-color="#e07a4a" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <g data-node="scape">
+          <circle class="hit" cx="290" cy="250" r="175"/>
+          <circle class="ring" cx="290" cy="250" r="175" fill="none"
+                  stroke="#71a9f7" stroke-opacity=".5" stroke-width="1.6"/>
+        </g>
+
+        <g id="bands" stroke="#9aa4b2" stroke-opacity=".26" stroke-width="1" fill="none"></g>
+        <g id="seeds"></g>
+
+        <path d="M290 48 C226 108 226 166 290 194 C354 166 354 108 290 48 Z"
+              fill="rgba(113,169,247,.07)" stroke="#71a9f7" stroke-opacity=".48" stroke-width="1.2"/>
+        <text class="lbl" x="290" y="108" text-anchor="middle" style="font-size:16px;letter-spacing:.16em">EPINOIA</text>
+        <text class="lbl" x="290" y="133" text-anchor="middle" style="font-size:16px;letter-spacing:.16em">HORIZON</text>
+        <text class="sub" x="290" y="158" text-anchor="middle">parent</text>
+
+        <g data-node="core">
+          <line class="leader" x1="290" y1="194" x2="290" y2="384" stroke-opacity=".55" stroke-dasharray="3 4"/>
+          <circle cx="290" cy="300" r="26" fill="url(#coreGlow)"/>
+          <circle class="ring" cx="290" cy="300" r="11" fill="none" stroke="#e07a4a" stroke-opacity=".95" stroke-width="2"/>
+          <circle cx="290" cy="300" r="3.5" fill="#e07a4a"/>
+          <line class="leader" x1="302" y1="292" x2="372" y2="258"/>
+          <text class="lbl" x="378" y="256">CORE</text>
+        </g>
+
+        <g data-node="container">
+          <rect class="ring" x="230" y="384" width="120" height="34" rx="5"
+                fill="rgba(154,164,178,.07)" stroke="#9aa4b2" stroke-opacity=".45" stroke-width="1.2"/>
+          <text class="sub" x="290" y="432" text-anchor="middle" style="font-size:12.5px;letter-spacing:.13em">CONTAINER</text>
+          <line class="leader" x1="230" y1="404" x2="176" y2="404"/>
+          <text class="sub" x="170" y="408" text-anchor="end">wadah · holder</text>
+        </g>
+
+        <g data-node="scapes">
+          <line class="leader" x1="458" y1="196" x2="482" y2="182"/>
+          <text class="lbl" x="488" y="180" style="font-size:17px">OUR SCAPES</text>
+        </g>
+
+        <g data-node="primitive">
+          <line class="leader" x1="124" y1="286" x2="72" y2="304"/>
+          <text class="lbl" x="66" y="302" text-anchor="end" style="font-size:17px">PRIMITIF</text>
+          <text class="sub" x="66" y="320" text-anchor="end">ground form</text>
+        </g>
+
+        <g data-node="axiom">
+          <line class="leader" x1="132" y1="330" x2="72" y2="362"/>
+          <text class="lbl" x="66" y="360" text-anchor="end" style="font-size:17px">AXIOME</text>
+          <text class="sub" x="66" y="378" text-anchor="end">stated rule</text>
+        </g>
+
+        <g data-node="qrs">
+          <line class="leader" x1="464" y1="296" x2="498" y2="262"/>
+          <text class="lbl" x="504" y="260" style="font-size:17px">qrs</text>
+          <text class="sub" x="504" y="278" style="fill:#ff9d9d">unresolved</text>
+        </g>
+
+        <g data-node="harness">
+          <circle class="hit" cx="474" cy="422" r="46"/>
+          <path class="leader" d="M446 396 C 424 358, 406 330, 372 314"/>
+          <circle class="ring" cx="474" cy="422" r="40"
+                  fill="rgba(78,168,160,.09)" stroke="#4ea8a0" stroke-opacity=".75" stroke-width="1.6"/>
+          <text x="474" y="417" text-anchor="middle" fill="#4ea8a0"
+                style="font-family:ui-monospace,monospace;font-size:22px">S</text>
+          <text class="sub" x="474" y="438" text-anchor="middle" style="font-size:12px;letter-spacing:.11em">HARNESS</text>
+        </g>
+
+        <g data-node="non">
+          <path class="leader" d="M198 462 L 382 462" stroke-opacity=".5"/>
+          <path d="M198 456 L198 468 M382 456 L382 468" stroke="#9aa4b2" stroke-opacity=".5" stroke-width="1" fill="none"/>
+          <text class="lbl" x="290" y="490" text-anchor="middle" style="font-size:14px;letter-spacing:.3em">NON</text>
+          <text class="sub" x="290" y="508" text-anchor="middle" style="fill:#ff9d9d">meaning unresolved</text>
+        </g>
+      </svg>
+      </div>
+
+      <div class="legend">
+        <span><i style="background:#e07a4a"></i>Core</span>
+        <span><i style="background:#4ea8a0"></i>Harness</span>
+        <span><i style="background:#b58bd6"></i>Axiome</span>
+        <span><i style="background:#71a9f7"></i>Scape</span>
+      </div>
+
+      <div class="panel" id="panel" aria-live="polite">
+        <h3><i id="panelDot"></i><span id="panelTitle">Hover a label</span><span class="badge" id="panelBadge" style="display:none"></span></h3>
+        <p id="panelBody">Each label is interactive. Hover or focus to read what it is — and whether that reading is confirmed, inferred, or still open.</p>
+      </div>
+    </div>
+  </div>
+
+  <section id="scape">
+    <div class="sec-head">
+      <h2>The scape is the unit</h2>
+      <p>
+        A myscape is not a page and not a feed item. It is a composed three-dimensional
+        environment: horizontal bands hold the things a person has made, a central axis holds
+        the project's core, and the whole thing rests in a container that can move between
+        places. Several of them together are <strong>scapes</strong>.
+      </p>
+    </div>
+    <div class="spec">
+      <dt>Singular</dt><dd><strong>myscape</strong> — one personal 3D environment</dd>
+      <dt>Plural</dt><dd><strong>myscapes</strong> / <strong>scapes</strong> — a set of them</dd>
+      <dt>Platform</dt><dd><strong>MyScape</strong> — the product, the whole place</dd>
+      <dt>The verb</dt><dd><em>compose</em> — you do not fill in a profile, you arrange a space</dd>
+      <dt>Container</dt><dd><em>wadah</em> — the base a scape rests in, and the environment it belongs to</dd>
+      <dt>Core</dt><dd>The axis a scape is organised around — the project itself</dd>
+    </div>
+  </section>
+
+  <section id="layers">
+    <div class="sec-head">
+      <h2>Three layers, stacked</h2>
+      <p>
+        MyScape is not a feed with profiles attached. It is three layers, each holding up the
+        next. The middle layer exists because a blank canvas is the enemy.
+      </p>
+    </div>
+    <div class="layers">
+      <div class="layer" style="--accent:#71a9f7">
+        <span class="kbd">01 · scape</span>
+        <h3>A space you compose</h3>
+        <p>A personal 3D environment. The space <em>is</em> the profile — you arrange your world
+           instead of writing a bio. This is what other people visit.</p>
+      </div>
+      <div class="layer" style="--accent:#4ea8a0">
+        <span class="kbd">02 · harness</span>
+        <h3>An AI that shapes without dictating</h3>
+        <p>It helps you organise categories, compose the scape, and keep the work coherent.
+           It gives shape to the blank canvas without deciding for you.</p>
+      </div>
+      <div class="layer" style="--accent:#b58bd6">
+        <span class="kbd">03 · tools</span>
+        <h3>Where the work actually happens</h3>
+        <p>Folders, media uploads, arrangement and composition tools, and collaboration inside
+           both the folder structure and the scape itself.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="spec">
+    <div class="sec-head">
+      <h2>What a scape carries</h2>
+      <p>
+        The portable artifact of a project is the <strong>Dream Ball</strong> — an archive and a
+        seed at once. It holds the whole of a project, and it can be opened, read, forked, and
+        grown into a new project or a new scape.
+      </p>
+    </div>
+    <div class="spec">
+      <dt>Time</dt><dd>When it started, when it means to land, how long each part took</dd>
+      <dt>Who</dt><dd>The people involved and what each of them actually gave</dd>
+      <dt>What</dt><dd>The artefact, the deliverables, the state of it</dd>
+      <dt>Where</dt><dd>The environment, the region, the market, the room</dd>
+      <dt>When</dt><dd>Sequence, seasons, deadlines, cadence</dd>
+      <dt>How</dt><dd>Method, craft, tooling, process</dd>
+      <dt>How much</dt><dd>Cost, budget, resources, energy</dd>
+      <dt>Connections</dt><dd>The links between people, projects and places that made it possible</dd>
+    </div>
+  </section>
+
+  <section id="open">
+    <div class="sec-head">
+      <h2>Readings still open</h2>
+      <p>
+        The sketch is pencil on paper, so some labels were read visually but their meaning was not
+        given. They are listed here rather than described on the diagram as if they were settled.
+      </p>
+    </div>
+    <div class="open-list">
+      <div class="open-item"><span class="q">qrs</span>
+        <p>Read with high confidence as the letters <em>q-r-s</em>, lowercase. What it stands for is
+           unknown — it is not expanded in the sketch, and I have not invented a meaning for it.</p></div>
+      <div class="open-item"><span class="q">NON</span>
+        <p>Clearly written and double-underlined beneath a bracketed line under the base. Almost
+           certainly a negation statement, but what it negates is not written down.</p></div>
+      <div class="open-item"><span class="q">PRIMITIF</span>
+        <p>The word is unambiguous (ending in <em>F</em>, not <em>E</em>). Its role in MyScape is
+           inferred from position, not stated.</p></div>
+      <div class="open-item"><span class="q">AXIOME</span>
+        <p>Read as <em>A-X-I-O-M-E</em>. Whether this is the same thing as the <em>AXIUM Central</em>
+           mind map in the prototype repo is unconfirmed.</p></div>
+    </div>
+  </section>
+
+  <section id="lineage">
+    <div class="sec-head">
+      <h2>Who holds this</h2>
+      <p>The platform sits inside a named parent, and the parent sits inside a company.</p>
+    </div>
+    <div class="chain">
+      <div class="chain-item"><span class="chain-n">01</span>
+        <div><b>MyScape</b><span>The platform — scapes, harness, tools, Dream Balls</span></div></div>
+      <div class="chain-item"><span class="chain-n">02</span>
+        <div><b>Epinoia Horizon</b><span>Parent — builds and holds the platform</span></div></div>
+      <div class="chain-item"><span class="chain-n">03</span>
+        <div><b>Virtue Innova LLC</b><span>The company the parent belongs to</span></div></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>MyScape · compose your myscape</span>
+    <span>Epinoia Horizon — a Virtue Innova LLC company</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var CX = 290, CY = 250, R = 175;
+  var BANDS = [
+    { y: 150, h: 32, n: 7 },
+    { y: 200, h: 32, n: 7 },
+    { y: 252, h: 36, n: 6 },
+    { y: 305, h: 30, n: 5 }
+  ];
+  var NS = 'http://www.w3.org/2000/svg';
+  var bandG = document.getElementById('bands');
+  var seedG = document.getElementById('seeds');
+
+  BANDS.forEach(function (b) {
+    var half = Math.sqrt(Math.max(R * R - Math.pow(b.y + b.h - CY, 2), 0));
+    var ln = document.createElementNS(NS, 'line');
+    ln.setAttribute('x1', (CX - half).toFixed(1));
+    ln.setAttribute('x2', (CX + half).toFixed(1));
+    ln.setAttribute('y1', b.y + b.h);
+    ln.setAttribute('y2', b.y + b.h);
+    bandG.appendChild(ln);
+
+    var pad = 18;
+    for (var i = 0; i < b.n; i++) {
+      var t = b.n === 1 ? 0.5 : i / (b.n - 1);
+      var x = CX - half + pad + t * (2 * half - pad * 2);
+      var e = document.createElementNS(NS, 'ellipse');
+      e.setAttribute('cx', x.toFixed(1));
+      e.setAttribute('cy', b.y + b.h / 2);
+      e.setAttribute('rx', 12);
+      e.setAttribute('ry', 8);
+      e.setAttribute('fill', 'none');
+      e.setAttribute('stroke', '#71a9f7');
+      e.setAttribute('stroke-opacity', '.7');
+      e.setAttribute('stroke-width', '1');
+      e.setAttribute('class', 'seed');
+      seedG.appendChild(e);
+    }
+  });
+
+  var DETAIL = {
+    scape: ['Scape', 'verified', 'The composed environment. Horizontal bands hold the things a person has made; the whole shape is what other people visit. Several together are scapes — the plural is confirmed in the project’s own mythos document.'],
+    scapes: ['Our Scapes', 'verified', 'The plural of the unit. Confirmed as a term: myscapes, or simply scapes.'],
+    core: ['Core', 'interp', 'The central axis a scape is organised around — the project itself, running vertically through every band. The label is clearly written; that it means "the project at the centre" is my reading of its position.'],
+    container: ['Container', 'interp', 'Wadah. The base a scape rests in, and the environment it belongs to. Position implies a holder rather than a part; the sketch does not state it.'],
+    primitive: ['Primitif', 'interp', 'The word ends in F, not E. Its role — the ground form beneath the shape — is inferred from where the leader line points, not from written description.'],
+    axiom: ['Axiome', 'interp', 'The stated rule a scape is composed against. Read as A-X-I-O-M-E. Whether it is the same thing as AXIUM Central in the prototype repo is unconfirmed.'],
+    qrs: ['qrs', 'open', 'Read with high confidence as the letters q, r, s in lowercase. What it stands for is not written anywhere in the sketch, and I have not invented a meaning for it.'],
+    harness: ['Harness', 'verified', 'The AI layer, drawn as a separate circle because it is not part of the composition — it helps shape it. Confirmed as the middle of the three layers.'],
+    non: ['Non', 'open', 'Clearly written, double-underlined, beneath a bracketed line under the base. Almost certainly a negation, but what it negates is not written down.']
+  };
+  var COLOR = { scape:'#71a9f7', scapes:'#71a9f7', core:'#e07a4a', container:'#9aa4b2',
+                primitive:'#71a9f7', axiom:'#b58bd6', qrs:'#9aa4b2', harness:'#4ea8a0', non:'#9aa4b2' };
+  var BADGE = { verified:['VERIFIED','badge-verified'], interp:['INFERRED','badge-interp'], open:['OPEN','badge-open'] };
+
+  var elTitle = document.getElementById('panelTitle');
+  var elBody = document.getElementById('panelBody');
+  var elDot = document.getElementById('panelDot');
+  var elBadge = document.getElementById('panelBadge');
+
+  function activate(key) {
+    var d = DETAIL[key]; if (!d) return;
+    document.querySelectorAll('[data-node]').forEach(function (n) {
+      var k = n.getAttribute('data-node');
+      n.classList.toggle('node-active', k === key);
+      n.classList.toggle('node-dim', k !== key);
+    });
+    elTitle.textContent = d[0];
+    elBody.textContent = d[2];
+    elDot.style.background = COLOR[key] || '#9aa4b2';
+    var b = BADGE[d[1]];
+    elBadge.textContent = b[0];
+    elBadge.className = 'badge ' + b[1];
+    elBadge.style.display = '';
+  }
+  function clear() {
+    document.querySelectorAll('[data-node]').forEach(function (n) {
+      n.classList.remove('node-active', 'node-dim');
+    });
+    elTitle.textContent = 'Hover a label';
+    elBody.textContent = 'Each label is interactive. Hover or focus to read what it is — and whether that reading is confirmed, inferred, or still open.';
+    elBadge.style.display = 'none';
+    elDot.style.background = '#616b78';
+  }
+
+  document.querySelectorAll('[data-node]').forEach(function (n) {
+    var key = n.getAttribute('data-node');
+    n.addEventListener('mouseenter', function () { activate(key); });
+    n.addEventListener('mouseleave', clear);
+    n.addEventListener('click', function () { activate(key); });
+    n.setAttribute('tabindex', '0');
+    n.setAttribute('role', 'button');
+    n.setAttribute('aria-label', (DETAIL[key] || [key])[0]);
+    n.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(key); }
+      if (e.key === 'Escape') clear();
+    });
+  });
+
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    var seeds = document.querySelectorAll('.seed');
+    seeds.forEach(function (s) { s.style.opacity = '0'; });
+    seeds.forEach(function (s, i) {
+      setTimeout(function () {
+        s.style.transition = 'opacity .5s ease';
+        s.style.opacity = '.7';
+      }, 80 + i * 24);
+    });
+  }
+})();
+</script>
+</body>
+</html>
